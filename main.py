@@ -1,4 +1,5 @@
 from fastapi import FastAPI, HTTPException, status, Depends, APIRouter, Request
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
 import httpx
@@ -21,9 +22,28 @@ logger = logging.getLogger(__name__)
 # Load environment variables
 load_dotenv()
 
+origins = [
+    "http://localhost:3002",
+    "http://localhost:3000",
+    "http://localhost:3001",
+    "https://uat-volt.roam-electric.com",
+    "https://volt.roam-electric.com",
+    "https://volt-dev.roam-electric.com",
+    "https://volt-staging.roam-electric.com",
+]
+
 # FastAPI app and router
 app = FastAPI(title="M-Pesa API", version="1.0.0")
 api_router = APIRouter(prefix="/api/v1")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["*"],
+)
 
 # Environment Variables
 CONSUMER_KEY = os.getenv("CONSUMER_KEY")
