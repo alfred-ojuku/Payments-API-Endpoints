@@ -10,6 +10,7 @@ before_script:
   - echo "$GCP_SERVICE_KEY" > gcloud-key.json
   - gcloud auth activate-service-account --key-file=gcloud-key.json
   - gcloud auth configure-docker us-central1-docker.pkg.dev
+  - gcloud config set project canopy-server
 
 deploy_to_cloud_run:
   stage: deploy
