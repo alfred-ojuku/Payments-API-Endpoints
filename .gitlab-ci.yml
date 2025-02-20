@@ -15,8 +15,8 @@ build:
     DOCKER_TLS_CERTDIR: "/certs"
     DOCKER_HOST: "tcp://docker:2376"
   before_script:
-    - apt-get update -y
-    - apt-get install -y google-cloud-sdk
+    - apt update -y
+    - apt install -y google-cloud-sdk
     - printf '%s' "$GCP_SERVICE_KEY" > key.json
     - gcloud auth activate-service-account --key-file=key.json
     - gcloud auth configure-docker us-central1-docker.pkg.dev
