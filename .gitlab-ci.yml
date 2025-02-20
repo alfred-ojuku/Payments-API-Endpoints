@@ -7,7 +7,7 @@ variables:
   GIT_SUBMODULE_STRATEGY: recursive
 
 before_script:
-  - echo "$GCP_SERVICE_KEY" | base64 -d > gcloud-key.json
+  - echo "$GCP_SERVICE_KEY" > gcloud-key.json
   - gcloud auth activate-service-account --key-file=gcloud-key.json
   - gcloud auth configure-docker
 
