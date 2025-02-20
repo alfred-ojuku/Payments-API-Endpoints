@@ -15,7 +15,7 @@ build:
     DOCKER_TLS_CERTDIR: "/certs"
     DOCKER_HOST: "tcp://docker:2376"
   before_script:
-    - printf '%s' "$GCP_SERVICE_KEY" > key.json
+    - printf '%s' "$GCP_SERVICE_KEY"
     - cat key.json | docker login -u _json_key --password-stdin us-central1-docker.pkg.dev
   script:
     - docker build 
