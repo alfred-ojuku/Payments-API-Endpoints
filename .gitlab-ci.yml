@@ -20,4 +20,4 @@ deploy_to_cloud_run:
     - main
 
   tags:
-    - cloud_run
+    - dbt_production
