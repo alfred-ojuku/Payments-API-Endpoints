@@ -7,9 +7,10 @@ variables:
   GIT_SUBMODULE_STRATEGY: recursive
 
 before_script:
-  - echo "$GCP_SERVICE_KEY" > gcloud-key.json
+  - if [ -z "$GCP_SERVICE_KEY" ]; then echo "ERROR: GCP_SERVICE_KEY is missing!"; exit 1; fi
+  - echo "$GCP_SERVICE_KEY" | base64 -d > gcloud-key.json
   - gcloud auth activate-service-account --key-file=gcloud-key.json
-  - gcloud auth configure-docker
+  - gcloud auth configure-docker us-central1-docker.pkg.dev
 
 deploy_to_cloud_run:
   stage: deploy
@@ -18,6 +19,5 @@ deploy_to_cloud_run:
     - ./deploy_app.sh
   only:
     - main
-
   tags:
     - dbt_production
