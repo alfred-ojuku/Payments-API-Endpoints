@@ -14,6 +14,7 @@ before_script:
 deploy_to_cloud_run:
   stage: deploy
   script:
+    - gcloud builds submit --tag us-central1-docker.pkg.dev/canopy-server/mpesa-api/mpesa:latest
     - chmod +x deploy_app.sh
     - ./deploy_app.sh
   only:
