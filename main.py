@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 from models.mpesa import STKPushRequest
 from database import SessionLocal
 from security.api_key import get_api_key
-from schemas.transaction import Transaction, TransactionStatus
+from schemas.transaction import Transaction
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -53,8 +53,17 @@ ONLINE_PASSKEY = os.getenv("ONLINE_PASSKEY")
 AUTH_URL = os.getenv("AUTH_URL")
 STK_PUSH_URL = os.getenv("STK_URL")
 TRANSACTION_TYPE = "CustomerBuyGoodsOnline"
+TRANSACTION_TYPE_SANDBOX = "CustomerPayBillOnline"
 
-# Dependency for database session
+# In-Memory Store for Transactions
+transaction_store = {}
+
+async def store_transaction(checkout_request_id, status_data, expiry=30):
+    """Store transaction temporarily and remove after expiry time."""
+    transaction_store[checkout_request_id] = status_data
+    await asyncio.sleep(expiry)
+    transaction_store.pop(checkout_request_id, None)
+
 def get_db():
     db = SessionLocal()
     try:
@@ -80,7 +89,7 @@ def generate_password():
     return base64.b64encode(data).decode("utf-8"), timestamp
 
 @api_router.post("/stkpush", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(get_api_key)])
-async def initiate_stk_push(request: Request, data: STKPushRequest, db: Session = Depends(get_db), token: str = Depends(get_mpesa_token)):
+async def initiate_stk_push(request: Request, data: STKPushRequest, token: str = Depends(get_mpesa_token)):
     """Initiate an STK push transaction."""
     try:
         password, timestamp = generate_password()
@@ -91,10 +100,10 @@ async def initiate_stk_push(request: Request, data: STKPushRequest, db: Session 
             "Timestamp": timestamp,
             "TransactionType": TRANSACTION_TYPE,
             "Amount": data.amount,
-            "PartyA": data.phone,
+            "PartyA": int(data.phone),
             "PartyB": data.till_number,
-            "PhoneNumber": data.phone,
-            "CallBackURL": "https://hermes-473684349817.us-central1.run.app/api/v1/callback",
+            "PhoneNumber": int(data.phone),
+            "CallBackURL": "https://kronus-473684349817.us-central1.run.app/api/v1/callback",
             "AccountReference": "Roam Electric Limited",
             "TransactionDesc": "Roamhub STK Push"
         }
@@ -111,18 +120,18 @@ async def initiate_stk_push(request: Request, data: STKPushRequest, db: Session 
         if not checkout_request_id:
             raise HTTPException(status_code=400, detail="Failed to retrieve transaction ID from M-Pesa")
 
-        db_transaction = TransactionStatus(checkout_request_id=checkout_request_id, status="pending")
-        db.add(db_transaction)
-        db.commit()
+        # Store transaction in memory
+        asyncio.create_task(store_transaction(checkout_request_id, {"status": "pending", "response": response_data}))
 
         wait_time = 30
         check_interval = 2
 
         for _ in range(wait_time // check_interval):
             await asyncio.sleep(check_interval)
-            db.refresh(db_transaction)
-            if db_transaction.status in ["success", "failed"]:
-                return {"status": db_transaction.status, "data": db_transaction.response}
+            if checkout_request_id in transaction_store:
+                status_data = transaction_store[checkout_request_id]
+                if status_data["status"] in ["success", "failed"]:
+                    return {"status": status_data["status"], "data": status_data["response"]}
 
         return {"status": "pending", "message": "Transaction processing..."}
 
@@ -134,7 +143,7 @@ async def initiate_stk_push(request: Request, data: STKPushRequest, db: Session 
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="An unexpected error occurred")
 
 @api_router.post("/callback", status_code=status.HTTP_200_OK)
-async def mpesa_callback(request: Request, db: Session = Depends(get_db)):
+async def mpesa_callback(request: Request):
     """Handle M-Pesa callback and update transaction status."""
     try:
         callback_data = await request.json()
@@ -146,12 +155,9 @@ async def mpesa_callback(request: Request, db: Session = Depends(get_db)):
         if not checkout_request_id:
             raise HTTPException(status_code=400, detail="Missing CheckoutRequestID in callback")
 
-        db_transaction = db.query(TransactionStatus).filter(TransactionStatus.checkout_request_id == checkout_request_id).first()
-
-        if db_transaction:
-            db_transaction.status = "success" if result_code == 0 else "failed"
-            db_transaction.response = callback_data
-            db.commit()
+        if checkout_request_id in transaction_store:
+            transaction_store[checkout_request_id]['status'] = "success" if result_code == 0 else "failed"
+            transaction_store[checkout_request_id]['response'] = callback_data
         else:
             logger.warning(f"Transaction with CheckoutRequestID {checkout_request_id} not found")
 
