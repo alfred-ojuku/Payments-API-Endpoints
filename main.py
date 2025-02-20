@@ -103,7 +103,7 @@ async def initiate_stk_push(request: Request, data: STKPushRequest, token: str =
             "PartyA": int(data.phone),
             "PartyB": data.till_number,
             "PhoneNumber": int(data.phone),
-            "CallBackURL": "https://kronus-473684349817.us-central1.run.app/api/v1/callback",
+            "CallBackURL": "https://hermes-473684349817.us-central1.run.app/api/v1/callback",
             "AccountReference": "Roam Electric Limited",
             "TransactionDesc": "Roamhub STK Push"
         }
