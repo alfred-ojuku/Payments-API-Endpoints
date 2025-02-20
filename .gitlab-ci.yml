@@ -4,19 +4,15 @@ stages:
 
 variables:
   IMAGE_NAME: "us-central1-docker.pkg.dev/$GCP_PROJECT_ID/mpesa-api/mpesa"
-  TAG: "$CI_COMMIT_SHA"  # Fixed to use commit SHA
+  TAG: "$CI_COMMIT_SHA"  # Use commit SHA for tagging
 
 build:
   stage: build
-  image: docker:stable
-  services:
-    - docker:dind 
-  variables:
-    DOCKER_TLS_CERTDIR: "/certs"
-    DOCKER_HOST: "tcp://docker:2376"
+  image: google/cloud-sdk:slim  # Use Cloud SDK instead of raw Docker
   before_script:
-    - printf '%s' "$GCP_SERVICE_KEY"
-    - cat key.json | docker login -u _json_key --password-stdin us-central1-docker.pkg.dev
+    - echo "$GCP_SERVICE_KEY" | base64 --decode > key.json  # Ensure key is correct
+    - gcloud auth activate-service-account --key-file=key.json
+    - gcloud auth configure-docker us-central1-docker.pkg.dev
   script:
     - docker build 
       --build-arg CONSUMER_KEY="$CONSUMER_KEY" 
@@ -41,10 +37,11 @@ build:
 deploy:
   stage: deploy
   image: google/cloud-sdk:slim
-  script:
-    - echo "$GCP_SERVICE_KEY" > key.json
+  before_script:
+    - echo "$GCP_SERVICE_KEY" | base64 --decode > key.json
     - gcloud auth activate-service-account --key-file=key.json
     - gcloud config set project $GCP_PROJECT_ID
+  script:
     - gcloud run deploy hermes 
       --image $IMAGE_NAME:$TAG 
       --region us-central1 
