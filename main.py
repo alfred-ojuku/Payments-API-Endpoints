@@ -45,7 +45,7 @@ app.add_middleware(
     expose_headers=["*"],
 )
 
-# Environment Variables
+# Variables
 CONSUMER_KEY = os.getenv("CONSUMER_KEY")
 CONSUMER_SECRET = os.getenv("CONSUMER_SECRET")
 BUSINESS_SHORTCODE = os.getenv("BUSINESS_SHORTCODE")
@@ -105,7 +105,7 @@ async def initiate_stk_push(request: Request, data: STKPushRequest, token: str =
             "PhoneNumber": int(data.phone),
             "CallBackURL": "https://hermes-473684349817.us-central1.run.app/api/v1/callback",
             "AccountReference": "Roam Electric Limited",
-            "TransactionDesc": "Roamhub STK Push"
+            "TransactionDesc": "Roam STK Push"
         }
 
         headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
@@ -207,8 +207,6 @@ async def confirmation(request: Request, db: Session = Depends(get_db)):
 async def validation():
     """Nothing implemented yet"""
     return {}
-
-app.include_router(api_router)
 
 if __name__ == "__main__":
     import uvicorn
