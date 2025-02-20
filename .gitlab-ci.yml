@@ -16,7 +16,7 @@ build:
     DOCKER_HOST: "tcp://docker:2376"
   before_script:
     - printf '%s' "$GCP_SERVICE_KEY" > key.json
-    - docker login -u _json_key --password-stdin us-central1-docker.pkg.dev < key.json
+    - cat key.json | docker login -u _json_key --password-stdin us-central1-docker.pkg.dev
   script:
     - docker build 
       --build-arg CONSUMER_KEY="$CONSUMER_KEY" 
