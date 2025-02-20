@@ -15,9 +15,15 @@ before_script:
 deploy_to_cloud_run:
   stage: deploy
   script:
+    # Build and push the Docker image to Google Container Registry
     - gcloud builds submit --tag us-central1-docker.pkg.dev/canopy-server/mpesa-api/mpesa:latest
-    - chmod +x deploy_app.sh
-    - ./deploy_app.sh
+
+    # Deploy the image to Cloud Run
+    - gcloud run deploy hermes \
+        --image us-central1-docker.pkg.dev/canopy-server/mpesa-api/mpesa:latest \
+        --platform managed \
+        --region us-central1 \
+        --allow-unauthenticated
   only:
     - main
   tags:
