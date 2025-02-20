@@ -3,18 +3,39 @@ stages:
   - deploy
 
 variables:
-  IMAGE_NAME: "us-central1-docker.pkg.dev/$GCP_PROJECT_ID/mpesa-api/mpesa"
+  IMAGE_NAME: "us-central1-docker.pkg.dev/$GCP_PROJECT_ID/mpesa-API/mpesa"
   TAG: "$CI_COMMIT_SHA"
 
 build:
   stage: build
-  image: google/cloud-sdk:slim
+  image: docker:stable
+  services:
+    - docker:dind
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_HOST: "tcp://docker:2376"
   before_script:
-    - echo "$GCP_SERVICE_KEY" > key.json  # Fixed: No base64 decoding
+    - apt-get update -y
+    - apt-get install -y google-cloud-sdk
+    - printf '%s' "$GCP_SERVICE_KEY" > key.json
     - gcloud auth activate-service-account --key-file=key.json
     - gcloud auth configure-docker us-central1-docker.pkg.dev
   script:
-    - docker build -t $IMAGE_NAME:$TAG -t $IMAGE_NAME:latest .
+    - docker build 
+      --build-arg CONSUMER_KEY="$CONSUMER_KEY" 
+      --build-arg CONSUMER_SECRET="$CONSUMER_SECRET" 
+      --build-arg ONLINE_PASSKEY="$ONLINE_PASSKEY"
+      --build-arg BUSINESS_SHORTCODE="$BUSINESS_SHORTCODE" 
+      --build-arg SECRET_KEY="$SECRET_KEY" 
+      --build-arg STK_URL="$STK_URL"
+      --build-arg AUTH_URL="$AUTH_URL" 
+      --build-arg API_KEY="$API_KEY" 
+      --build-arg DB_USER="$DB_USER" 
+      --build-arg DB_HOST="$DB_HOST"
+      --build-arg DB_PASSWORD="$DB_PASSWORD" 
+      --build-arg DB_NAME="$DB_NAME"
+      -t $IMAGE_NAME:$TAG 
+      -t $IMAGE_NAME:latest .
     - docker push $IMAGE_NAME:$TAG
     - docker push $IMAGE_NAME:latest
   only:
@@ -23,15 +44,15 @@ build:
 deploy:
   stage: deploy
   image: google/cloud-sdk:slim
-  before_script:
-    - echo "$GCP_SERVICE_KEY" > key.json  # Fixed: No base64 decoding
+  script:
+    - echo "$GCP_SERVICE_KEY" > key.json
     - gcloud auth activate-service-account --key-file=key.json
     - gcloud config set project $GCP_PROJECT_ID
-  script:
     - gcloud run deploy hermes 
       --image $IMAGE_NAME:$TAG 
       --region us-central1 
       --platform managed 
-      --allow-unauthenticated
+      --set-env-vars "CONSUMER_KEY=$CONSUMER_KEY,CONSUMER_SECRET=$CONSUMER_SECRET,ONLINE_PASSKEY=$ONLINE_PASSKEY,BUSINESS_SHORTCODE=$BUSINESS_SHORTCODE,SECRET_KEY=$SECRET_KEY,STK_URL=$STK_URL,AUTH_URL=$AUTH_URL,API_KEY=$API_KEY,DB_USER=$DB_USER,DB_HOST=$DB_HOST,DB_PASSWORD=$DB_PASSWORD,DB_NAME=$DB_NAME" 
+      --allow-unauthenticated 
   only:
     - main
