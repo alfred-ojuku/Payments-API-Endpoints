@@ -58,7 +58,7 @@ TRANSACTION_TYPE_SANDBOX = "CustomerPayBillOnline"
 # In-Memory Store for Transactions
 transaction_store = {}
 
-async def store_transaction(checkout_request_id, status_data, expiry=30):
+async def store_transaction(checkout_request_id, status_data, expiry=120):
     """Store transaction temporarily and remove after expiry time."""
     transaction_store[checkout_request_id] = status_data
     await asyncio.sleep(expiry)
