@@ -77,10 +77,19 @@ async def get_mpesa_token():
         async with httpx.AsyncClient() as client:
             response = await client.get(AUTH_URL, auth=(CONSUMER_KEY, CONSUMER_SECRET))
             response.raise_for_status()
-            return response.json().get("access_token")
+            token = response.json().get("access_token")
+            if not token:
+                logger.error("M-Pesa response did not include access_token.")
+                raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Failed to retrieve access token from M-Pesa.")
+            return token
+
     except httpx.HTTPStatusError as e:
-        logger.error(f"M-Pesa Token Fetch Failed: {e.response.text}")
+        logger.error(f"HTTP error when fetching M-Pesa token: {e.response.status_code} - {e.response.text}")
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Failed to authenticate with M-Pesa API")
+
+    except httpx.RequestError as e:
+        logger.error(f"Network error while connecting to M-Pesa API: {str(e)}")
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Could not connect to M-Pesa API")
 
 def generate_password():
     """Generate LIPA Na M-Pesa password."""
@@ -116,9 +125,10 @@ async def initiate_stk_push(request: Request, data: STKPushRequest, token: str =
 
         response_data = response.json()
         checkout_request_id = response_data.get("CheckoutRequestID")
+        logger.info(f"CheckoutRequestID: {checkout_request_id}")
 
         if not checkout_request_id:
-            raise HTTPException(status_code=400, detail="Failed to retrieve transaction ID from M-Pesa")
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Failed to retrieve transaction ID from M-Pesa")
 
         # Store transaction in memory
         asyncio.create_task(store_transaction(checkout_request_id, {"status": "pending", "response": response_data}))
