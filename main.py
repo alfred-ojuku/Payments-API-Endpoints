@@ -133,7 +133,7 @@ async def initiate_stk_push(request: Request, data: STKPushRequest, token: str =
         # Store transaction in memory
         asyncio.create_task(store_transaction(checkout_request_id, {"status": "pending", "response": response_data}))
 
-        wait_time = 30
+        wait_time = 50
         check_interval = 2
 
         for _ in range(wait_time // check_interval):
