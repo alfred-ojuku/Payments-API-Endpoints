@@ -1,4 +1,5 @@
 from pydantic import BaseModel, Field
+from typing import Optional, List, Union
 
 # STK push request body
 class STKPushRequest(BaseModel):
@@ -14,3 +15,23 @@ class STKPushRequest(BaseModel):
                 "till_number": 4169382
             }
         }
+
+class CallbackMetadataItem(BaseModel):
+    Name: str
+    Value: Union[str, int, float]
+
+class CallbackMetadata(BaseModel):
+    Item: List[CallbackMetadataItem]
+
+class StkCallback(BaseModel):
+    MerchantRequestID: str
+    CheckoutRequestID: str
+    ResultCode: int
+    ResultDesc: str
+    CallbackMetadata: Optional[CallbackMetadata]
+
+class MpesaCallbackCreate(BaseModel):
+    Body: dict
+
+    class Config:
+        from_attributes = True

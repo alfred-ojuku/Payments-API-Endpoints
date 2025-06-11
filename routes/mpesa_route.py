@@ -1,4 +1,4 @@
-from fastapi import HTTPException, status, Depends, APIRouter, Request
+from fastapi import HTTPException, status, Depends, APIRouter, Request, BackgroundTasks
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
 import httpx
@@ -8,9 +8,11 @@ import os
 from dotenv import load_dotenv
 
 from models.mpesa import STKPushRequest
+from models.mpesa import StkCallback
 from database import get_db
 from security.api_key import get_api_key
 from schemas.transaction import Transaction
+from schemas.transaction import MpesaCallback
 from helpers.helper_functions import generate_password, get_mpesa_token
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -51,7 +53,7 @@ async def initiate_stk_push(request: Request, data: STKPushRequest, token: str =
             "PartyA": int(data.phone),
             "PartyB": data.till_number,
             "PhoneNumber": int(data.phone),
-            "CallBackURL": "https://mpesa-api-473684349817.europe-west1.run.app/api/v1/callback",
+            "CallBackURL": "https://hermes-473684349817.us-central1.run.app/api/v1/callback",
             "AccountReference": "Roam Electric Limited",
             "TransactionDesc": "Roam STK Push"
         }
@@ -81,7 +83,7 @@ async def initiate_stk_push(request: Request, data: STKPushRequest, token: str =
                 if status_data["status"] in ["success", "failed"]:
                     return {"status": status_data["status"], "data": status_data["response"]}
 
-        return {"status": "pending", "message": "Transaction processing..."}
+        return {"checkout_request_id":checkout_request_id, "status": "pending", "message": "Transaction processing..."}
 
     except httpx.HTTPError as e:
         logger.error(f"STK Push Failed: {str(e)}")
@@ -91,7 +93,7 @@ async def initiate_stk_push(request: Request, data: STKPushRequest, token: str =
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="An unexpected error occurred")
 
 @mpesa_router.post("/callback", status_code=status.HTTP_200_OK)
-async def mpesa_callback(request: Request):
+async def mpesa_callback(request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     """Handle M-Pesa callback and update transaction status."""
     try:
         callback_data = await request.json()
@@ -108,6 +110,10 @@ async def mpesa_callback(request: Request):
             transaction_store[checkout_request_id]['response'] = callback_data
         else:
             logger.warning(f"Transaction with CheckoutRequestID {checkout_request_id} not found")
+
+        if result_code == 0:
+            stk_callback_data = callback_data.get("Body", {}).get("stkCallback", {})
+            background_tasks.add_task(store_callback_in_db, db, stk_callback_data, checkout_request_id)
 
         return {"ResultCode": 0}
 
@@ -155,3 +161,37 @@ async def confirmation(request: Request, db: Session = Depends(get_db)):
 async def validation():
     """Nothing implemented yet"""
     return {}
+
+def store_callback_in_db(db: Session, stk_callback_data: dict, checkout_request_id: str):
+    """Store M-Pesa callback data in the MySQL database."""
+    try:
+        stk_callback = StkCallback(**stk_callback_data)
+
+        metadata = {}
+        if stk_callback.CallbackMetadata:
+            for item in stk_callback.CallbackMetadata.Item:
+                metadata[item.Name] = item.Value
+
+        db_callback = MpesaCallback(
+            merchant_request_id=stk_callback.MerchantRequestID,
+            checkout_request_id=stk_callback.CheckoutRequestID,
+            result_code=stk_callback.ResultCode,
+            result_desc=stk_callback.ResultDesc,
+            amount=metadata.get("Amount"),
+            mpesa_receipt_number=metadata.get("MpesaReceiptNumber"),
+            balance=metadata.get("Balance"),
+            transaction_date=metadata.get("TransactionDate"),
+            phone_number=metadata.get("PhoneNumber")
+        )
+
+        db.add(db_callback)
+        db.commit()
+        db.refresh(db_callback)
+        logger.info(f"Stored callback for CheckoutRequestID {checkout_request_id} in database")
+    except ValueError as e:
+        logger.error(f"Invalid callback data: {e}")
+    except SQLAlchemyError as e:
+        db.rollback()
+        logger.error(f"MySQL database error storing callback: {e}")
+    finally:
+        db.close()
