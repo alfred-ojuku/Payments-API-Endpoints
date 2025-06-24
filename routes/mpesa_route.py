@@ -162,6 +162,44 @@ async def validation():
     """Nothing implemented yet"""
     return {}
 
+@mpesa_router.post("/transactions/{id}", status_code=status.HTTP_201_CREATED, dependencies=[Depends(get_api_key)])
+async def transactions(id: str, db: Session = Depends(get_db)):
+    """Check transaction id with partial matching"""
+    try:
+        search_pattern = f"%{id}"
+        transaction = db.query(Transaction).filter(Transaction.transaction_id.ilike(search_pattern)).first()
+        
+        if not transaction:
+            return {"ResultCode": 1, "ResultDesc": "transaction id not found"}
+
+        return {"ResultCode": 0, "ResultDesc": "transaction id found", "data": transaction}
+    
+    except SQLAlchemyError as db_err:
+        logger.error(f"Database error: {db_err}")
+        raise HTTPException(status_code=500, detail="Database error occurred")
+    except Exception as e:
+        logger.error(f"Unexpected error: {e}")
+        raise HTTPException(status_code=500, detail="An unexpected error occurred")
+
+@mpesa_router.post("/callbacks/{checkout_request_id}", status_code=status.HTTP_201_CREATED, dependencies=[Depends(get_api_key)])
+async def get_callbacks(checkout_request_id: str, db: Session = Depends(get_db)):
+    """Return callback data"""
+    try:
+        transaction = db.query(MpesaCallback).filter(MpesaCallback.checkout_request_id == checkout_request_id).first()
+        
+        if not transaction:
+            return {"ResultCode": 1, "ResultDesc": "checkout request id not found"}
+
+        return {"ResultCode": 0, "ResultDesc": "checkout request found", "callback": transaction}
+    
+    except SQLAlchemyError as db_err:
+        logger.error(f"Database error: {db_err}")
+        raise HTTPException(status_code=500, detail="Database error occurred")
+    except Exception as e:
+        logger.error(f"Unexpected error: {e}")
+        raise HTTPException(status_code=500, detail="An unexpected error occurred")
+
+
 def store_callback_in_db(db: Session, stk_callback_data: dict, checkout_request_id: str):
     """Store M-Pesa callback data in the MySQL database."""
     try:
