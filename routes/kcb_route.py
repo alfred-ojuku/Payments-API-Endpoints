@@ -1,0 +1,25 @@
+from fastapi import HTTPException, status, Depends, APIRouter, Request
+import logging
+import random
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+logger = logging.getLogger(__name__)
+
+kcb_router = APIRouter(prefix="/api/kcb/v1")
+
+@kcb_router.post("/ipn")
+async def receive_payment_notifications(request: Request):
+    """ Endpoint to receive payment notifications from KCB."""
+    random_integer = random.randint(1, 1000000000)
+
+    try:
+        body = await request.json()
+        logger.info(f"Received KCB payment notification: {body}")
+        return {"transactionID": random_integer,  "statusCode": 0, "statusMessage": "Notification received"}
+    except Exception as e:
+        logger.error(f"Error processing KCB payment notification: {e}")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal Server Error")
+    
+
+
+
