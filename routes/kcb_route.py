@@ -1,4 +1,4 @@
-from fastapi import HTTPException, status, Depends, APIRouter, Request
+from fastapi import HTTPException, status, APIRouter, Request
 import logging
 import random
 
@@ -13,6 +13,9 @@ async def receive_payment_notifications(request: Request):
     random_integer = random.randint(1, 1000000000)
 
     try:
+        headers = dict(request.headers)
+        logger.info(f"KCB Notification Headers: {headers}")
+
         body = await request.json()
         logger.info(f"Received KCB payment notification: {body}")
         return {"transactionID": random_integer,  "statusCode": 0, "statusMessage": "Notification received"}
