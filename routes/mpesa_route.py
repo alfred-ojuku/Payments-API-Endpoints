@@ -5,6 +5,8 @@ import httpx
 import asyncio
 import logging
 import os
+import json
+import redis.asyncio as redis
 from dotenv import load_dotenv
 
 from models.mpesa import STKPushRequest
@@ -29,14 +31,12 @@ auth_url = os.getenv("AUTH_URL")
 stk_push_url = os.getenv("STK_URL")
 transaction_type = "CustomerBuyGoodsOnline"
 transaction_type_sandbox = "CustomerPayBillOnline"
+redis_host = os.getenv("REDIS_HOST", "localhost")
 
-transaction_store = {}
+redis_client = redis.Redis(host=redis_host, port=6379, decode_responses=True)
 
-async def store_transaction(checkout_request_id, status_data, expiry=120):
-    """Store transaction temporarily and remove after expiry time."""
-    transaction_store[checkout_request_id] = status_data
-    await asyncio.sleep(expiry)
-    transaction_store.pop(checkout_request_id, None)
+async def store_transaction(checkout_request_id: str, status_data: dict, expiry: int = 360):
+    await redis_client.setex(checkout_request_id, expiry, json.dumps(status_data))
 
 @mpesa_router.post("/stkpush", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(get_api_key)])
 async def initiate_stk_push(request: Request, data: STKPushRequest, token: str = Depends(get_mpesa_token)):
@@ -71,15 +71,16 @@ async def initiate_stk_push(request: Request, data: STKPushRequest, token: str =
         if not checkout_request_id:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Failed to retrieve transaction ID from M-Pesa")
 
-        asyncio.create_task(store_transaction(checkout_request_id, {"status": "pending", "response": response_data}))
+        await store_transaction(checkout_request_id, {"status": "pending", "response": response_data})
 
         wait_time = 50
         check_interval = 2
 
         for _ in range(wait_time // check_interval):
             await asyncio.sleep(check_interval)
-            if checkout_request_id in transaction_store:
-                status_data = transaction_store[checkout_request_id]
+            data = await redis_client.get(checkout_request_id)
+            if data:
+                status_data = json.loads(data)
                 if status_data["status"] in ["success", "failed"]:
                     return {"status": status_data["status"], "data": status_data["response"]}
 
@@ -105,11 +106,15 @@ async def mpesa_callback(request: Request, background_tasks: BackgroundTasks, db
         if not checkout_request_id:
             raise HTTPException(status_code=400, detail="Missing CheckoutRequestID in callback")
         
-        if checkout_request_id in transaction_store:
-            transaction_store[checkout_request_id]['status'] = "success" if result_code == 0 else "failed"
-            transaction_store[checkout_request_id]['response'] = callback_data
-        else:
-            logger.warning(f"Transaction with CheckoutRequestID {checkout_request_id} not found")
+        existing = await redis_client.get(checkout_request_id)
+
+        if existing:
+            existing_data = json.loads(existing)
+            status_str = "success" if result_code == 0 else "failed"
+            existing_data["status"] = status_str
+            existing_data["response"] = callback_data
+
+            await redis_client.setex(checkout_request_id, 360, json.dumps(existing_data))
 
         if result_code == 0:
             stk_callback_data = callback_data.get("Body", {}).get("stkCallback", {})
