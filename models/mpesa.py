@@ -18,7 +18,7 @@ class STKPushRequest(BaseModel):
 
 class CallbackMetadataItem(BaseModel):
     Name: str
-    Value: Union[str, int, float]
+    Value: Optional[Union[str, int, float]] = None
 
 class CallbackMetadata(BaseModel):
     Item: List[CallbackMetadataItem]
