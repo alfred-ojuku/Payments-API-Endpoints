@@ -6,6 +6,8 @@ import asyncio
 import logging
 import os
 import json
+import random
+from datetime import datetime
 import redis.asyncio as redis
 from dotenv import load_dotenv
 
@@ -15,7 +17,7 @@ from database import get_db
 from security.api_key import get_api_key
 from schemas.transaction import Transaction
 from schemas.transaction import MpesaCallback
-from helpers.helper_functions import generate_password, get_mpesa_token
+from helpers.helper_functions import generate_password, get_mpesa_token, generate_receipt_number
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -204,6 +206,38 @@ async def get_callbacks(checkout_request_id: str, db: Session = Depends(get_db))
         logger.error(f"Unexpected error: {e}")
         raise HTTPException(status_code=500, detail="An unexpected error occurred")
 
+@mpesa_router.post("/dummy_stkpush", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(get_api_key)])
+async def dummy_stk_push(data: STKPushRequest):
+    """Dummy endpoint that simulates a successful STK Push callback."""
+    try:
+        merchant_request_id = f"{random.randint(1000, 9999)}-403d-a5d2-a24870bbdd5911600475"
+        checkout_request_id = f"ws_CO_{datetime.now().strftime('%d%m%Y%H%M%S')}{random.randint(10000000, 99999999)}"
+        mpesa_receipt_number = await generate_receipt_number()
+
+        payload = {
+            "Body": {
+                "stkCallback": {
+                    "MerchantRequestID": merchant_request_id,
+                    "CheckoutRequestID": checkout_request_id,
+                    "ResultCode": 0,
+                    "ResultDesc": "The service request is processed successfully.",
+                    "CallbackMetadata": {
+                        "Item": [
+                            {"Name": "Amount", "Value": data.amount},
+                            {"Name": "MpesaReceiptNumber", "Value": mpesa_receipt_number},
+                            {"Name": "Balance"},
+                            {"Name": "TransactionDate", "Value": int(datetime.now().strftime("%Y%m%d%H%M%S"))},
+                            {"Name": "PhoneNumber", "Value": int(data.phone)}
+                        ]
+                    }
+                }
+            }
+        }
+
+        return payload
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Unexpected error: {str(e)}")
 
 def store_callback_in_db(db: Session, stk_callback_data: dict, checkout_request_id: str):
     """Store M-Pesa callback data in the MySQL database."""

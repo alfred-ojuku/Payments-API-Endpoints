@@ -2,9 +2,10 @@ import os
 import base64
 import datetime
 import httpx
-import asyncio
 import logging
 from fastapi import HTTPException, status
+import random
+import string
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -41,3 +42,5 @@ async def get_mpesa_token():
         logger.error(f"Network error while connecting to M-Pesa API: {str(e)}")
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Could not connect to M-Pesa API")
 
+async def generate_receipt_number():
+    return ''.join(random.choices(string.ascii_uppercase + string.digits, k=10))
