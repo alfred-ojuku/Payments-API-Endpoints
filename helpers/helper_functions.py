@@ -3,9 +3,14 @@ import base64
 import datetime
 import httpx
 import logging
+from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
 from fastapi import HTTPException, status
 import random
 import string
+
+from models.mpesa import StkCallback
+from schemas.transaction import MpesaCallback
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -44,3 +49,37 @@ async def get_mpesa_token():
 
 async def generate_receipt_number():
     return ''.join(random.choices(string.ascii_uppercase + string.digits, k=10))
+
+def store_callback_in_db(db: Session, stk_callback_data: dict, checkout_request_id: str):
+    """Store M-Pesa callback data in the MySQL database."""
+    try:
+        stk_callback = StkCallback(**stk_callback_data)
+
+        metadata = {}
+        if stk_callback.CallbackMetadata:
+            for item in stk_callback.CallbackMetadata.Item:
+                metadata[item.Name] = item.Value
+
+        db_callback = MpesaCallback(
+            merchant_request_id=stk_callback.MerchantRequestID,
+            checkout_request_id=stk_callback.CheckoutRequestID,
+            result_code=stk_callback.ResultCode,
+            result_desc=stk_callback.ResultDesc,
+            amount=metadata.get("Amount"),
+            mpesa_receipt_number=metadata.get("MpesaReceiptNumber"),
+            balance=metadata.get("Balance"),
+            transaction_date=metadata.get("TransactionDate"),
+            phone_number=metadata.get("PhoneNumber")
+        )
+
+        db.add(db_callback)
+        db.commit()
+        db.refresh(db_callback)
+        logger.info(f"Stored callback for CheckoutRequestID {checkout_request_id} in database")
+    except ValueError as e:
+        logger.error(f"Invalid callback data: {e}")
+    except SQLAlchemyError as e:
+        db.rollback()
+        logger.error(f"MySQL database error storing callback: {e}")
+    finally:
+        db.close()
