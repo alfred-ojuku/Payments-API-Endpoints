@@ -31,6 +31,7 @@ stk_push_url = os.getenv("STK_URL")
 transaction_type = "CustomerBuyGoodsOnline"
 transaction_type_sandbox = "CustomerPayBillOnline"
 redis_host = os.getenv("REDIS_HOST", "localhost")
+callback_url = os.getenv("CALLBACKURL")
 
 redis_client = redis.Redis(host=redis_host, port=6379, decode_responses=True)
 
@@ -52,7 +53,7 @@ async def initiate_stk_push(request: Request, data: STKPushRequest, token: str =
             "PartyA": int(data.phone),
             "PartyB": data.till_number,
             "PhoneNumber": int(data.phone),
-            "CallBackURL": "https://hermes-473684349817.us-central1.run.app/api/v1/callback",
+            "CallBackURL": callback_url,
             "AccountReference": "Roam Electric Limited",
             "TransactionDesc": "Roam STK Push"
         }
