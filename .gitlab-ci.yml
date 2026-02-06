@@ -1,0 +1,26 @@
+image: google/cloud-sdk:latest
+
+stages:
+  - deploy
+
+variables:
+  GIT_SUBMODULE_STRATEGY: recursive
+
+before_script:
+  - echo "$GCP_SERVICE_KEY" > gcloud-key.json
+  - gcloud auth activate-service-account --key-file=gcloud-key.json
+  - gcloud auth configure-docker us-central1-docker.pkg.dev
+  - gcloud config set project canopy-server
+
+deploy_to_cloud_run:
+  stage: deploy
+  script:
+    # Build and push the Docker image to Google Container Registry
+    - gcloud builds submit --tag us-central1-docker.pkg.dev/canopy-server/mpesa-api/mpesa:latest
+
+    # Deploy the image to Cloud Run
+    - gcloud run deploy hermes --image us-central1-docker.pkg.dev/canopy-server/mpesa-api/mpesa:latest --platform managed --region us-central1 --allow-unauthenticated --set-env-vars "CONSUMER_KEY=$CONSUMER_KEY,CONSUMER_SECRET=$CONSUMER_SECRET,ONLINE_PASSKEY=$ONLINE_PASSKEY,BUSINESS_SHORTCODE=$BUSINESS_SHORTCODE,SECRET_KEY=$SECRET_KEY,STK_URL=$STK_URL,AUTH_URL=$AUTH_URL,API_KEY=$API_KEY,KCB_PUBLIC_KEY=$KCB_PUBLIC_KEY,KCB_DATABASE_URL_PROD=$KCB_DATABASE_URL_PROD,DB_USER=$DB_USER,DB_HOST=$DB_HOST,DB_PASSWORD=$DB_PASSWORD,DB_NAME=$DB_NAME,REDIS_HOST=$REDIS_HOST,CALLBACKURL=$CALLBACKURL"
+  only:
+    - main
+  tags:
+    - dbt_production
