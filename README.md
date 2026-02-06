@@ -12,7 +12,7 @@ For KCB, the app has one endpoint that receives notification incase any transact
 In my case, I deployed the app in google cloud run using docker but you can host and run the app anywhere, below are instructions on how to set the app running
 
 ## Getting started
-To get the app up and running follow these steps;
+To get the app up and running locally follow these steps;
 - Install python and pip and cd into the app folder.
 - Make sure you have redis up and running.
 - Make sure you have all the environment varibales required, below is the list.
@@ -26,3 +26,5 @@ To get the app up and running follow these steps;
 - Create a vritual environment and install the python libraries in the requirements.txt file using this commanf ```pip3 install -r requiremenst.xt```
 - Run the app using this command in the terminal ```uvicorn main:app --reload --host 0.0.0.0 --port 8080```
 - in your browser visit [http://localhost:8080/docs](http://localhost:8080/docs) to view the swagger docs.
+
+You can deploy the app to production using any means you wish, the gitlab ci file is the ci/cd pipeline for google cloud run deployement.
